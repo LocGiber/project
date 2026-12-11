@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Трекер змін та ЗП</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 20px;
+    }
+    .app {
+      max-width: 560px;
+      margin: 0 auto;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+    h1 {
+      margin: 0 0 14px;
+      font-size: 22px;
+    }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 16px;
+      color: #cbd5e1;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      color: #94a3b8;
+      margin-bottom: 6px;
+    }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 15px;
+    }
+    .money {
+      font-size: 42px;
+      font-weight: 800;
+      color: #22c55e;
+      margin: 8px 0 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .clock {
+      font-size: 26px;
+      font-weight: 700;
+      color: #e2e8f0;
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 14px;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      background: #334155;
+    }
+    button:hover { filter: brightness(1.1); }
+    .btn-start { background: #16a34a; }
+    .btn-pause { background: #d97706; }
+    .btn-save { background: #2563eb; }
+    .btn-danger { background: #dc2626; }
+    .btn-small { padding: 6px 10px; font-size: 12px; }
+    .shift-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #0f172a;
+      margin-top: 8px;
+      font-size: 14px;
+    }
+    .shift-sub {
+      color: #94a3b8;
+      font-size: 12px;
+      margin-top: 2px;
+    }
+    .total-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #0f172a;
+      font-weight: 700;
+    }
+    .edit-box {
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid #3b82f6;
+      display: none;
+    }
+    .edit-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    @media (max-width: 480px) {
+      .edit-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>⏱ Трекер змін та ЗП</h1>
+
+    <div class="card">
+      <label for="rateInput">Ставка за годину (₴)</label>
+      <input id="rateInput" type="number" min="0" step="1" value="150" />
+
+      <div class="money" id="earnedDisplay">0.00 ₴</div>
+      <div class="clock" id="clockDisplay">00:00:00</div>
+
+      <div class="row">
+        <button class="btn-start" id="startBtn">Старт</button>
+        <button class="btn-pause" id="pauseBtn">Пауза</button>
+        <button id="lunchBtn">Обід -30 хв</button>
+        <button class="btn-save" id="finishBtn">Завершити зміну</button>
+        <button class="btn-danger" id="resetBtn">Скинути</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Збережені зміни</h2>
+      <div class="total-box">
+        <span>Разом за змінами:</span>
+        <span id="totalEarned" style="color:#22c55e;">0.00 ₴</span>
+      </div>
+
+      <div class="edit-box" id="editBox">
+        <div class="edit-grid">
+          <div>
+            <label for="editDate">Дата</label>
+            <input id="editDate" type="text" />
+          </div>
+          <div>
+            <label for="editHours">Годин</label>
+            <input id="editHours" type="number" min="0" step="0.01" />
+          </div>
+          <div>
+            <label for="editAmount">Сума (₴)</label>
+            <input id="editAmount" type="number" min="0" step="0.01" />
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn-start btn-small" id="saveEditBtn">Зберегти зміни</button>
+          <button class="btn-small" id="cancelEditBtn">Скасувати</button>
+        </div>
+      </div>
+
+      <div id="shiftsList"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'simple_ua_shifts_v1';
+
+    let state = {
+      rate: 150,
+      running: false,
+      elapsedSec: 0,
+      lastTick: null,
+      shifts: []
+    };
+
+    let editingId = null;
+    let shownMoney = 0;
+
+    const rateInput = document.getElementById('rateInput');
+    const earnedDisplay = document.getElementById('earnedDisplay');
+    const clockDisplay = document.getElementById('clockDisplay');
+    const shiftsList = document.getElementById('shiftsList');
+    const totalEarnedEl = document.getElementById('totalEarned');
+    const editBox = document.getElementById('editBox');
+    const editDate = document.getElementById('editDate');
+    const editHours = document.getElementById('editHours');
+    const editAmount = document.getElementById('editAmount');
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        state = { ...state, ...parsed };
+        if (state.running && state.lastTick) {
+          const diff = Math.floor((Date.now() - state.lastTick) / 1000);
+          if (diff > 0) state.elapsedSec += diff;
+          state.lastTick = Date.now();
+        }
+      } catch (e) {}
+    }
+
+    function saveState() {
+      if (state.running) state.lastTick = Date.now();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function formatClock(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const h = String(Math.floor(s / 3600)).padStart(2, '0');
+      const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+      const r = String(s % 60).padStart(2, '0');
+      return `${h}:${m}:${r}`;
+    }
+
+    function currentEarned() {
+      return (Math.max(0, state.elapsedSec) / 3600) * (Number(state.rate) || 0);
+    }
+
+    function animateMoney() {
+      const target = currentEarned();
+      shownMoney += (target - shownMoney) * 0.18;
+      if (Math.abs(target - shownMoney) < 0.005) shownMoney = target;
+      earnedDisplay.textContent = `${shownMoney.toFixed(2)} ₴`;
+      requestAnimationFrame(animateMoney);
+    }
+
+    function renderClock() {
+      clockDisplay.textContent = formatClock(state.elapsedSec);
+    }
+
+    function renderShifts() {
+      const total = state.shifts.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      totalEarnedEl.textContent = `${total.toFixed(2)} ₴`;
+
+      if (!state.shifts.length) {
+        shiftsList.innerHTML = '<div class="shift-sub">Поки що немає збережених змін.</div>';
+        return;
+      }
+
+      shiftsList.innerHTML = state.shifts.map(item => `
+        <div class="shift-item">
+          <div>
+            <div><strong>${Number(item.amount).toFixed(2)} ₴</strong> — ${Number(item.hours).toFixed(2)} год</div>
+            <div class="shift-sub">${item.date} · ставка ${item.rate} ₴/год</div>
+          </div>
+          <div class="row">
+            <button class="btn-save btn-small" onclick="startEdit(${item.id})">Змінити</button>
+            <button class="btn-danger btn-small" onclick="deleteShift(${item.id})">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.startEdit = function(id) {
+      const item = state.shifts.find(s => s.id === id);
+      if (!item) return;
+      editingId = id;
+      editDate.value = item.date;
+      editHours.value = Number(item.hours).toFixed(2);
+      editAmount.value = Number(item.amount).toFixed(2);
+      editBox.style.display = 'block';
+    };
+
+    window.deleteShift = function(id) {
+      state.shifts = state.shifts.filter(s => s.id !== id);
+      if (editingId === id) {
+        editingId = null;
+        editBox.style.display = 'none';
+      }
+      saveState();
+      renderShifts();
+    };
+
+    document.getElementById('saveEditBtn').addEventListener('click', () => {
+      if (editingId === null) return;
+      const item = state.shifts.find(s => s.id === editingId);
+      if (!item) return;
+      const newHours = Math.max(0, Number(editHours.value) || 0);
+      const newAmount = Math.max(0, Number(editAmount.value) || 0);
+      item.date = editDate.value.trim() || item.date;
+      item.hours = newHours;
+      item.amount = newAmount;
+      editingId = null;
+      editBox.style.display = 'none';
+      saveState();
+      renderShifts();
+    });
+
+    document.getElementById('cancelEditBtn').addEventListener('click', () => {
+      editingId = null;
+      editBox.style.display = 'none';
+    });
+
+    rateInput.addEventListener('input', () => {
+      state.rate = Math.max(0, Number(rateInput.value) || 0);
+      saveState();
+    });
+
+    document.getElementById('startBtn').addEventListener('click', () => {
+      if (state.running) return;
+      state.running = true;
+      state.lastTick = Date.now();
+      saveState();
+    });
+
+    document.getElementById('pauseBtn').addEventListener('click', () => {
+      state.running = false;
+      state.lastTick = null;
+      saveState();
+    });
+
+    document.getElementById('lunchBtn').addEventListener('click', () => {
+      state.elapsedSec = Math.max(0, state.elapsedSec - 1800);
+      renderClock();
+      saveState();
+    });
+
+    document.getElementById('finishBtn').addEventListener('click', () => {
+      if (state.elapsedSec <= 0) return;
+      const hours = state.elapsedSec / 3600;
+      const amount = hours * (Number(state.rate) || 0);
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('uk-UA') + ' ' + now.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+
+      state.shifts.unshift({
+        id: Date.now(),
+        date: dateStr,
+        hours,
+        amount,
+        rate: state.rate
+      });
+
+      state.running = false;
+      state.lastTick = null;
+      state.elapsedSec = 0;
+      renderClock();
+      renderShifts();
+      saveState();
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      state.running = false;
+      state.lastTick = null;
+      state.elapsedSec = 0;
+      renderClock();
+      saveState();
+    });
+
+  setInterval(() => {
+      if (!state.running) return;
+      const now = Date.now();
+      const diffMs = now - (state.lastTick || now);
+      if (diffMs > 0) {
+        state.elapsedSec += diffMs / 1000;
+        state.lastTick = now;
+        renderClock();
+        saveState();
+      }
+    }, 50);
+
+    loadState();
+    rateInput.value = state.rate;
+    shownMoney = currentEarned();
+    renderClock();
+    renderShifts();
+    requestAnimationFrame(animateMoney);
+  </script>
+</body>
+</html>
